@@ -1,6 +1,7 @@
 """Pipeline Prefect : automatisation du projet de churn (Atelier 3)."""
 
 import argparse
+import os
 import subprocess
 import sys
 
@@ -14,6 +15,11 @@ from model_pipeline import (
     train_model,
 )
 
+REPO_URL = os.getenv(
+    "PROJECT_REPO_URL", "https://github.com/Nounou8550/ml_project_churn.git"
+)
+CLONE_DIR = "ml_project_churn"
+
 # Les étapes qualité/sécurité ne visent que ces 3 fichiers (rapide).
 FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py"]
 
@@ -25,6 +31,18 @@ def run_cmd(cmd, check=True):
     print(result.stderr)
     if check and result.returncode != 0:
         raise RuntimeError(f"Échec ({result.returncode}) : {' '.join(cmd)}")
+
+
+# ---------- Task : récupération du projet ----------
+@task(name="Récupérer le projet (git)")
+def fetch_project():
+    """Git pull si on est dans un dépôt, sinon git clone du dépôt distant."""
+    if os.path.isdir(".git"):
+        run_cmd(["git", "pull", "--ff-only"], check=False)
+    elif os.path.isdir(os.path.join(CLONE_DIR, ".git")):
+        run_cmd(["git", "-C", CLONE_DIR, "pull", "--ff-only"], check=False)
+    else:
+        run_cmd(["git", "clone", REPO_URL, CLONE_DIR])
 
 
 # ---------- Tasks : suivi du code ----------
@@ -109,7 +127,8 @@ def evaluate_flow():
 
 @flow(name="all")
 def all_flow():
-    """Code -> préparation -> entraînement -> sauvegarde -> évaluation."""
+    """Récupération git -> code -> préparation -> entraînement -> évaluation."""
+    fetch_project()
     code_flow()
     x_train, x_test, y_train, y_test = prepare_task()
     model = train_task(x_train, y_train)
